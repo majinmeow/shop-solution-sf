@@ -1,6 +1,8 @@
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { readShopActor } from "@/features/admin-identity/server";
 import PlaceholderPage from "@/features/storefront/components/PlaceholderPage";
-import RequireAuth from "@/features/storefront/components/RequireAuth";
+import { loginWithReturn } from "@/features/storefront/utils/routes";
 
 const ACCOUNT_SECTIONS: Record<string, { title: string; message: string }> = {
   profile: {
@@ -41,9 +43,10 @@ export default async function AccountSectionPage({
     notFound();
   }
 
-  return (
-    <RequireAuth>
-      <PlaceholderPage title={content.title} message={content.message} />
-    </RequireAuth>
-  );
+  const actor = await readShopActor(await headers());
+  if (actor.kind !== "authenticated") {
+    redirect(loginWithReturn(`/account/${section}`));
+  }
+
+  return <PlaceholderPage title={content.title} message={content.message} />;
 }
