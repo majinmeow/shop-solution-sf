@@ -315,7 +315,7 @@ function AccountDropdown() {
             {menuLinks.map((link) => (
               <li key={link.label}>
                 <Link
-                  href={link.href}
+                  href={isLoggedIn ? link.href : loginWithReturn(link.href)}
                   onClick={close}
                   className="account-menu__link"
                 >
