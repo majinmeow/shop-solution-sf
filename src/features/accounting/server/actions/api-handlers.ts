@@ -1,18 +1,20 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
+import { invoiceOrderBodySchema } from "../../schemas/invoice.schema";
 import type { AccountingResult } from "../../types/invoice";
 import {
-  receivePaidOrder,
   getInvoice,
+  invoiceOrder,
   listInvoices,
+  resetAccounting,
 } from "../services/invoices";
 import { checkAccountingStaff, type AccountingPermission } from "../session";
 
-// /api/v1/accounting/... (contract: src/features/accounting/contract/openapi.yaml)
+// /api/v1/accounting/... (contract: src/features/accounting/contract/openapi.yaml 2.0.0)
 //   success: { "data": ... }
 //   error:   { "error": { "code", "message", "fieldErrors"? } }  (the shared envelope)
-// Storefront hands over paid orders in-process with receivePaidOrder instead.
+// Storefront's server code calls invoiceOrder(orderId) directly instead of these routes.
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -72,7 +74,7 @@ export function listInvoicesHandler(request: Request) {
   });
 }
 
-// POST /api/v1/accounting/invoices   body: the paid order (paid-order.schema.ts)
+// POST /api/v1/accounting/invoices   body: { "orderId": "O-123456" }
 export function createInvoiceHandler(request: Request) {
   return asStaff(request, "invoices:write", async () => {
     let body: unknown;
@@ -81,13 +83,25 @@ export function createInvoiceHandler(request: Request) {
     } catch {
       return fail(422, "VALIDATION_ERROR", "The body is not valid JSON.");
     }
-    return respond(await receivePaidOrder(body), 201);
+    const parsed = invoiceOrderBodySchema.safeParse(body);
+    if (!parsed.success)
+      return fail(
+        422,
+        "VALIDATION_ERROR",
+        'Send { "orderId": "<the order ID>" }.',
+      );
+    const result = await invoiceOrder(parsed.data.orderId);
+    if (!result.ok) return respond(result);
+    return NextResponse.json(
+      { data: result.data.invoice },
+      { status: result.data.created ? 201 : 200, headers: NO_STORE },
+    );
   });
 }
 
 type IdContext = { params: Promise<{ invoiceId: string }> };
 
-// GET /api/v1/accounting/invoices/{invoiceId}
+// GET /api/v1/accounting/invoices/{invoiceId}   (the invoice number, e.g. INV-123456)
 export function getInvoiceHandler(request: Request, context: IdContext) {
   return asStaff(request, "invoices:read", async () => {
     const { invoiceId } = await context.params;
@@ -95,8 +109,14 @@ export function getInvoiceHandler(request: Request, context: IdContext) {
     try {
       id = decodeURIComponent(invoiceId);
     } catch {
-      // malformed escape: the ID check in getInvoice answers 422
+      // malformed escape: the number check in getInvoice answers 422
     }
     return respond(await getInvoice(id));
   });
+}
+
+// POST /api/v1/accounting/reset   test environments only (ENABLE_TEST_RESET=true), like
+// Admin & Identity's reset; answers 404 everywhere else.
+export async function resetHandler() {
+  return respond(await resetAccounting());
 }
