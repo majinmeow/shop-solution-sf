@@ -47,9 +47,98 @@ const SHIPPING_METHOD_DEFAULTS = {
 
 const VAT_BASIS_POINTS = 1900;
 
-function includedVatMinor(grossMinor: number): number {
+/** Integer half-up VAT contained in a VAT-inclusive amount (matches Accounting). */
+function includedVatMinor(
+  grossMinor: number,
+  taxRateBasisPoints = VAT_BASIS_POINTS,
+): number {
   if (grossMinor <= 0) return 0;
-  return Math.round((grossMinor * 19) / 119);
+  return Math.floor(
+    (2 * grossMinor * taxRateBasisPoints + (10_000 + taxRateBasisPoints)) /
+      (2 * (10_000 + taxRateBasisPoints)),
+  );
+}
+
+/**
+ * Distributes `discountTotalMinor` across lines so the sum of allocations equals
+ * `discountTotalMinor` exactly, even with duplicate productIds or 1-cent rounding.
+ */
+function allocateDiscountAcrossLines<
+  T extends { productId: string; totalMinor: number },
+>(
+  lines: readonly T[],
+  discountTotalMinor: number,
+  discountItems: ReadonlyArray<{ productId: string; discount: number }>,
+): number[] {
+  const allocations = lines.map(() => 0);
+  if (discountTotalMinor <= 0 || lines.length === 0) return allocations;
+
+  const productTotals = new Map<string, number>();
+  for (const line of lines) {
+    productTotals.set(
+      line.productId,
+      (productTotals.get(line.productId) ?? 0) + line.totalMinor,
+    );
+  }
+
+  const productDiscountMinor = new Map<string, number>();
+  for (const item of discountItems) {
+    const prev = productDiscountMinor.get(item.productId) ?? 0;
+    productDiscountMinor.set(
+      item.productId,
+      prev + Math.max(0, Math.round(item.discount * 100)),
+    );
+  }
+
+  const weights = lines.map((line) => {
+    const pd = productDiscountMinor.get(line.productId) ?? 0;
+    const pt = productTotals.get(line.productId) ?? 0;
+    if (pd > 0 && pt > 0) {
+      return (pd * line.totalMinor) / pt;
+    }
+    return 0;
+  });
+
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  const useSubtotalWeights = totalWeight <= 0;
+  const fallbackWeightSum = lines.reduce((sum, l) => sum + l.totalMinor, 0);
+
+  let allocatedSum = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const w = useSubtotalWeights ? lines[i].totalMinor : weights[i];
+    const denom = useSubtotalWeights ? fallbackWeightSum : totalWeight;
+    const raw = denom > 0 ? Math.floor((discountTotalMinor * w) / denom) : 0;
+    const capped = Math.min(lines[i].totalMinor, Math.max(0, raw));
+    allocations[i] = capped;
+    allocatedSum += capped;
+  }
+
+  // Reconcile any remaining cents so sum(allocations) === discountTotalMinor.
+  let remaining = discountTotalMinor - allocatedSum;
+  while (remaining > 0) {
+    let progressed = false;
+    for (let i = 0; i < lines.length && remaining > 0; i++) {
+      if (allocations[i] < lines[i].totalMinor) {
+        allocations[i] += 1;
+        remaining -= 1;
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+  while (remaining < 0) {
+    let progressed = false;
+    for (let i = lines.length - 1; i >= 0 && remaining < 0; i--) {
+      if (allocations[i] > 0) {
+        allocations[i] -= 1;
+        remaining += 1;
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+
+  return allocations;
 }
 
 function generateOrderNumber(): string {
@@ -170,6 +259,21 @@ export async function createPersistedCustomerOrder(
     itemsSubtotalMinor,
   );
 
+  const lineDiscountAllocations = allocateDiscountAcrossLines(
+    lineInputs,
+    discountTotalMinor,
+    discountValidation.items,
+  );
+  const allocatedDiscountByOfferItemId = new Map<string, number>();
+  lineInputs.forEach((line, idx) => {
+    const alloc = lineDiscountAllocations[idx] ?? 0;
+    allocatedDiscountByOfferItemId.set(line.offerItemId, alloc);
+    line.taxMinor = includedVatMinor(
+      line.totalMinor - alloc,
+      line.taxRateBasisPoints,
+    );
+  });
+
   return db.$transaction(async (tx) => {
     const shippingMethod = await tx.shippingMethod.upsert({
       where: { id: methodDefaults.id },
@@ -212,7 +316,9 @@ export async function createPersistedCustomerOrder(
       0,
       itemsSubtotalMinor - discountTotalMinor + shippingMinor,
     );
-    const taxTotalMinor = includedVatMinor(grandTotalMinor);
+    const taxTotalMinor =
+      lineInputs.reduce((sum, line) => sum + line.taxMinor, 0) +
+      includedVatMinor(shippingMinor);
 
     const orderNum = generateOrderNumber();
     const orderId = `O-${orderNum}`;
@@ -329,29 +435,14 @@ export async function createPersistedCustomerOrder(
           select: { id: true },
         });
 
-        const productIdByOfferItemId = new Map(
-          lineInputs.map((line) => [line.offerItemId, line.productId]),
-        );
-        const discountByProductId = new Map(
-          discountValidation.items.map((item) => [
-            item.productId,
-            Math.round(item.discount * 100),
-          ]),
-        );
-
         const allocations = createdOrder.lines
-          .map((line) => {
-            const productId = productIdByOfferItemId.get(line.offerItemId);
-            const amountMinor = productId
-              ? (discountByProductId.get(productId) ?? 0)
-              : 0;
-            return {
-              discountId: orderDiscount.id,
-              orderId: createdOrder.id,
-              orderLineId: line.id,
-              amountMinor,
-            };
-          })
+          .map((line) => ({
+            discountId: orderDiscount.id,
+            orderId: createdOrder.id,
+            orderLineId: line.id,
+            amountMinor:
+              allocatedDiscountByOfferItemId.get(line.offerItemId) ?? 0,
+          }))
           .filter((alloc) => alloc.amountMinor > 0);
 
         if (allocations.length > 0) {

@@ -446,6 +446,7 @@ export async function submitCheckoutOrder(
         shippingMethodCode,
         totalAmount: payload.data.grandTotalMinor / 100,
         status: "confirmed",
+        paymentStatus: "pending",
         createdAt: payload.data.placedAt,
       };
     }

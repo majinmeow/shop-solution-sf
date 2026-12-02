@@ -1642,7 +1642,9 @@ function StepConfirmation({
           shippingCost={confirmation.shippingCost}
           vatAmount={confirmation.vatAmount}
           total={order.totalAmount}
-          totalLabel="Total Paid"
+          totalLabel={
+            order.paymentStatus === "pending" ? "Order Total" : "Total Paid"
+          }
         />
       </div>
 
@@ -1682,6 +1684,14 @@ function StepConfirmation({
             </span>
             <CreditCardIcons size="sm" brand={detectedBrand} />
           </div>
+          {order.paymentStatus === "pending" && (
+            <p
+              className="text-xs mt-1"
+              style={{ color: "var(--color-text-muted)" }}
+            >
+              Pending Accounting approval
+            </p>
+          )}
         </div>
       </div>
 

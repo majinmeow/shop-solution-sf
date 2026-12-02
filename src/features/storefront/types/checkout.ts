@@ -119,5 +119,6 @@ export interface CheckoutData {
 export interface ConfirmedOrder extends CheckoutData {
   orderId: string;
   status: "confirmed";
+  paymentStatus?: "pending" | "confirmed";
   createdAt: string;
 }
