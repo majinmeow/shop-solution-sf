@@ -1,5 +1,9 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
+import {
+  SHIPPING_METHODS,
+  ensureShippingMethod,
+} from "@/features/logistics/server";
 import { validateDiscount } from "@/features/marketing/server";
 import { db } from "@/server/db";
 import type { PlaceOrderInput } from "../../schemas/order.schema";
@@ -23,27 +27,6 @@ export interface UnpersistedOrderResult {
   persisted: false;
   reason: "no_catalog_items";
 }
-
-const SHIPPING_METHOD_DEFAULTS = {
-  STANDARD: {
-    id: "STANDARD",
-    carrierCode: "DHL",
-    name: "Standard Parcel Delivery",
-    minDeliveryDays: 3,
-    maxDeliveryDays: 5,
-    priceMinor: 399,
-    currency: "EUR",
-  },
-  EXPRESS: {
-    id: "EXPRESS",
-    carrierCode: "UPS",
-    name: "Express Priority",
-    minDeliveryDays: 1,
-    maxDeliveryDays: 2,
-    priceMinor: 899,
-    currency: "EUR",
-  },
-} as const;
 
 const VAT_BASIS_POINTS = 1900;
 
@@ -206,7 +189,15 @@ export async function createPersistedCustomerOrder(
     return { persisted: false, reason: "no_catalog_items" };
   }
 
-  const methodDefaults = SHIPPING_METHOD_DEFAULTS[input.shippingMethodCode];
+  const shippingOption = SHIPPING_METHODS.find(
+    (option) => option.code === input.shippingMethodCode,
+  );
+  if (!shippingOption) {
+    throw new Error(
+      `Shipping method ${input.shippingMethodCode} is not available`,
+    );
+  }
+
   const lineInputs = Array.from(quantityByOfferItem.entries()).map(
     ([offerItemId, quantity]) => {
       const offerItem = offerItemMap.get(offerItemId)!;
@@ -240,7 +231,7 @@ export async function createPersistedCustomerOrder(
   const discountValidation = await validateDiscount({
     ...(normalizedCode ? { code: normalizedCode } : {}),
     customerId,
-    currency: methodDefaults.currency,
+    currency: shippingOption.price.currency,
     items: lineInputs.map((line) => ({
       productId: line.productId,
       categoryId: line.categoryId,
@@ -275,11 +266,10 @@ export async function createPersistedCustomerOrder(
   });
 
   return db.$transaction(async (tx) => {
-    const shippingMethod = await tx.shippingMethod.upsert({
-      where: { id: methodDefaults.id },
-      update: {},
-      create: methodDefaults,
-    });
+    const shippingMethod = await ensureShippingMethod(
+      tx,
+      input.shippingMethodCode,
+    );
 
     const existingCart = await tx.cart.findFirst({
       where: {

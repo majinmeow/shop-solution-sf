@@ -12,12 +12,12 @@ import {
   mockDiscountCodes,
   DiscountReasonCode,
 } from "@/features/storefront/data/discounts";
-import { mockShippingMethods } from "@/features/storefront/data/checkout";
 import {
   Address,
   CheckoutCartItem,
   CheckoutData,
   ConfirmedOrder,
+  LogisticsShippingMethodCode,
   NormalizedLogisticsAddress,
   ShippingMethod,
 } from "@/features/storefront/types/checkout";
@@ -174,31 +174,68 @@ export function normalizeAddressForLogistics(
   };
 }
 
+interface LogisticsShippingMethodOption {
+  code: LogisticsShippingMethodCode;
+  carrierCode: string;
+  name: string;
+  description: string;
+  estimatedDeliveryDays: {
+    min: number;
+    max: number;
+  };
+  price: {
+    amountMinor: number;
+    currency: string;
+  };
+}
+
+function formatEstimatedDeliveryDays(days: {
+  min: number;
+  max: number;
+}): string {
+  if (days.min === days.max) {
+    return `${days.min} business ${days.min === 1 ? "day" : "days"}`;
+  }
+  return `${days.min}–${days.max} business days`;
+}
+
 /**
- * Fetches available delivery options and real-time pricing from the Logistics API (`GET /shipping/methods`).
+ * Fetches available delivery options and pricing from the Logistics API
+ * (`GET /api/v1/logistics/shipping-methods`).
  * Rejects with `?simulate=shipping-error`; resolves to an empty list with `?simulate=shipping-empty`.
  */
 export async function fetchShippingMethods(
   destination?: ShippingDestination,
 ): Promise<ShippingMethod[]> {
-  await delay(500);
+  void destination;
   const scenario = simulatedScenario();
   if (scenario === "shipping-error")
     throw new Error("Shipping options unavailable from Logistics service");
   if (scenario === "shipping-empty") return [];
 
-  // In production, destination (country, postcode) is passed as query parameters to GET /shipping/methods
-  if (destination && process.env.NODE_ENV !== "production") {
-    console.log(
-      "[Logistics API] Dynamic delivery options query (GET /shipping/methods):",
-      {
-        country: getCountryIsoCode(destination.country),
-        postcode: destination.postcode,
-      },
-    );
+  const response = await fetch("/api/v1/logistics/shipping-methods", {
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error("Shipping options unavailable from Logistics service");
   }
 
-  return mockShippingMethods;
+  const payload = (await response.json()) as {
+    data?: LogisticsShippingMethodOption[];
+  };
+  if (!Array.isArray(payload.data)) {
+    throw new Error("Invalid shipping options response from Logistics service");
+  }
+
+  return payload.data.map((option) => ({
+    id: option.code,
+    code: option.code,
+    carrier: option.carrierCode,
+    label: option.name,
+    description: option.description,
+    price: roundMoney(option.price.amountMinor / 100),
+    estimatedDelivery: formatEstimatedDeliveryDays(option.estimatedDeliveryDays),
+  }));
 }
 
 // ---------------------------------------------------------------------------
