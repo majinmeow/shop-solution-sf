@@ -1349,9 +1349,12 @@ function StepReview({
     } catch (error) {
       // Stay on this step; address, shipping and cart data are untouched (ui-spec §5)
       const attemptId =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? `attempt-${crypto.randomUUID().slice(0, 8)}`
-          : `attempt-${Date.now().toString(36)}`;
+        error instanceof OrderError && error.attemptId
+          ? error.attemptId
+          : typeof crypto !== "undefined" &&
+              typeof crypto.randomUUID === "function"
+            ? `attempt-${crypto.randomUUID().slice(0, 8)}`
+            : `attempt-${Date.now().toString(36)}`;
       setFailedAttemptId(attemptId);
       setOrderError(
         error instanceof OrderError && error.kind === "unavailable"

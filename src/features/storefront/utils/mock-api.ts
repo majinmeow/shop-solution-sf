@@ -233,6 +233,7 @@ export async function calculateAccountingVat(
 export class OrderError extends Error {
   constructor(
     public readonly kind: "failed" | "unavailable" | "items_unavailable",
+    public readonly attemptId?: string,
   ) {
     super(
       kind === "unavailable"
@@ -419,24 +420,29 @@ export async function submitCheckoutOrder(
     }),
   });
 
-  if (response.status === 503) {
-    throw new OrderError("unavailable");
-  }
-
-  if (response.status === 400) {
-    throw new OrderError("failed");
-  }
-
-  // A catalog item in the cart is no longer sold: nothing was saved. Do not
-  // fall back to the preview, which would confirm an order that does not exist.
-  if (response.status === 409) {
-    throw new OrderError("items_unavailable");
-  }
-
-  // Any other refusal (e.g. 401 when the session expired): show it instead of
-  // the preview, which would confirm an order that was never saved.
   if (!response.ok) {
-    throw new OrderError(response.status >= 500 ? "unavailable" : "failed");
+    const errorPayload = (await response.json().catch(() => null)) as {
+      error?: { attemptId?: string };
+    } | null;
+    const attemptId = errorPayload?.error?.attemptId;
+
+    if (response.status === 503) {
+      throw new OrderError("unavailable", attemptId);
+    }
+    if (response.status === 400) {
+      throw new OrderError("failed", attemptId);
+    }
+    // A catalog item in the cart is no longer sold: nothing was saved. Do not
+    // fall back to the preview, which would confirm an order that does not exist.
+    if (response.status === 409) {
+      throw new OrderError("items_unavailable", attemptId);
+    }
+    // Any other refusal (e.g. 401 when the session expired): show it instead of
+    // the preview, which would confirm an order that was never saved.
+    throw new OrderError(
+      response.status >= 500 ? "unavailable" : "failed",
+      attemptId,
+    );
   }
 
   const payload = (await response.json()) as {
