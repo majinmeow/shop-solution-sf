@@ -3,7 +3,7 @@
 openapi: 3.1.0
 info:
   title: Marketplace API
-  version: 3.0.0
+  version: 3.1.0
   summary:
     Seller onboarding, listings with moderation, the public offer catalog,
     and each shop's sales.
@@ -1266,6 +1266,7 @@ components:
             - contactEmail
             - address
             - statusReason
+            - commissionBasisPoints
           properties:
             legalName:
               type: string
@@ -1279,6 +1280,13 @@ components:
                 - type: string
                   description: Why the registration was rejected.
                 - type: "null"
+            commissionBasisPoints:
+              type: integer
+              minimum: 0
+              maximum: 10000
+              description: Commission rate in basis points (`1200` = 12 %). Checkout sends it with the order line; Accounting calculates the commission (amount paid x rate / 10000, rounded half up). Marketplace only stores it.
+              examples:
+                - 1000
     MyShop:
       type: object
       required:
@@ -1778,12 +1786,40 @@ components:
             type: string
             maxLength: 200
         imageKeys:
-          minItems: 1
+          default: []
           maxItems: 10
           type: array
           items:
             type: string
             pattern: ^mkt_[A-Za-z0-9_-]{1,64}_[a-f0-9]{32}$
+        uploadedPhotos:
+          minItems: 1
+          maxItems: 4
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+                maxLength: 2048
+                format: uri
+              mediaType:
+                type: string
+                maxLength: 100
+                pattern: ^image\/[a-z0-9.+-]+$
+              byteSize:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 8388608
+              proof:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+            required:
+              - url
+              - mediaType
+              - byteSize
+              - proof
+            additionalProperties: false
         priceMinor:
           anyOf:
             - type: integer
@@ -1867,7 +1903,6 @@ components:
         - name
         - description
         - categorySlug
-        - imageKeys
       additionalProperties: false
     UpdateOfferRequest:
       type: object

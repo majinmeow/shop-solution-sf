@@ -2,7 +2,7 @@
 
 New files go through [UploadThing](https://uploadthing.com). The shared route is `image` at `/api/uploadthing`. It accepts up to four images, 8 MB each, and only a signed-in Better Auth user can upload.
 
-Marketplace listing images still use the local `MARKETPLACE_IMAGE_DIR` folder. New upload work uses this route instead of adding another local folder.
+The Marketplace creation form uploads product photos through this route. See the [Marketplace guide](../src/features/marketplace/README.md#run-locally) for how product photos and existing local images are handled.
 
 ## Setup
 

@@ -25,7 +25,6 @@ export {
 } from "./services/sellers";
 export {
   approveOffer,
-  createOffer,
   listOffers,
   rejectOffer,
   updateOffer,
@@ -35,3 +34,5 @@ export { getListingImage, uploadListingImage } from "./services/images";
 export { readActor, type Actor, type Permission } from "./access";
 export { MarketplaceError } from "./errors";
 export { marketplaceRoutes } from "./api-handlers";
+export { createOffer } from "./actions/create-offer";
+export { signProductPhoto } from "./upload-proof";

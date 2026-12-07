@@ -6,11 +6,11 @@ Owned by the Marketplace team: seller onboarding, seller listings with moderatio
 
 Implemented on the [canonical shop schema](../../../prisma/schema.prisma). There is no Marketplace-specific table or migration. This feature reads and writes the shared `Seller`, `Product`, `Offer`, `OfferItem` and `InventoryBalance` models described in the [shared shop data model](../../../docs/commerce/README.md).
 
-- **API:** `/api/v1/marketplace/*`, contract 3.0.0 ([OpenAPI](api/openapi.yaml)).
+- **API:** `/api/v1/marketplace/*`, contract 3.1.0 ([OpenAPI](api/openapi.yaml)).
 - **UI:** seller dashboard at `/seller`. It covers sign-in (interim), shop setup, listing products with variations and images, sales, and shop details.
 - **Moderation:** API only. Admin & Identity builds the moderation pages (agreed in session 6).
 
-Commission and payouts are listed under Marketplace in the ownership table, but no code exists for them yet. The schema has no commission or payout record (see [Open decisions](#open-decisions)).
+**Commission rate:** each `Seller` has `commissionBasisPoints` (integer 0 to 10000, `1200` = 12 %, default `1000`), returned in `SellerAccount`. Marketplace only stores it. Checkout reads it when an order is placed and sends it with the order line, and Accounting calculates the commission: amount paid for the line (after discount, including VAT) x rate / 10000, rounded half up. Sellers cannot change their own rate. Payouts have no code yet (see [Open decisions](#open-decisions)).
 
 ## Run locally
 
@@ -35,7 +35,11 @@ To make the listing public, sign in as a moderator and call `POST /api/v1/market
 | `MARKETPLACE_MODERATOR_EMAILS` | Interim: comma-separated e-mails that may verify shops and moderate offers.                |
 | `MARKETPLACE_IMAGE_DIR`        | Interim local directory for image bytes. Defaults to `.data/marketplace-images` (ignored). |
 
-New uploads in the shared app use UploadThing. See [docs/uploads.md](../../../docs/uploads.md). Save the returned URL on `OfferImage.url`. Listing images on this feature still use `MARKETPLACE_IMAGE_DIR` and `storageKey` until Marketplace moves them.
+Configure UploadThing before creating a listing. See the [upload setup](../../../docs/uploads.md). In the creation form, choose up to four product photos, each up to 8 MB, and wait for the previews. Move or remove photos before submitting. The first photo is the main image.
+
+The creation action verifies the upload callback proof against the signed-in uploader and saves `serverData.url` in `OfferImage.url` along with the image metadata. The catalog and dashboard use that URL when present and fall back to the existing storage-key route for local images. UploadThing photo URLs can be viewed by anyone who has the link. Removing a preview or abandoning the form leaves the uploaded file on UploadThing.
+
+The local upload endpoint still serves existing API clients, product edits and variation-specific images.
 
 ## Public contract
 
@@ -81,7 +85,7 @@ Conventions: IDs are the canonical `cuid` IDs, without prefixes. Money is intege
 - **Variations.** Up to 100. Removed variations are deactivated (`OfferItem.active = false`), never deleted, so carts and order history keep their references. Turning variations off reuses the product's `default` variant. Measurements are stored on each variant; the offer shows the first item's.
 - **Stock.** The seller sets `InventoryBalance.onHand`. It cannot go below `held` (`STOCK_BELOW_HELD`). Reservations and decrements belong to the checkout owner.
 - **Public reads.** An offer is public only when the offer, its shop and its product are `active` and it has an active item. Public reads never return a shop's legal name, e-mail or address.
-- **Images.** JPG, PNG or WEBP, at most 5 MiB, detected from the file signature. An upload returns an `imageKey` (`mkt_<sellerId>_<random>`) bound to that shop. Each key can be attached to one offer once, as an offer image or an item image (`IMAGE_IN_USE`). An image is public once a public offer uses it. Before that, only shop members can see it, plus offer moderators once it is attached; anyone else gets 404.
+- **Local images.** JPG, PNG or WEBP, at most 5 MiB, detected from the file signature. An upload returns an `imageKey` (`mkt_<sellerId>_<random>`) bound to that shop. Each key can be attached to one offer once, as an offer image or an item image (`IMAGE_IN_USE`). An image is public once a public offer uses it. Before that, only shop members can see it, plus offer moderators once it is attached; anyone else gets 404.
 - **Sales.** `listSales` reads the canonical `OrderLine` rows of the shop's offer items with the order status and whether a payment is `CONFIRMED`. Marketplace records no sale and writes no order, payment or stock decrement.
 
 ### Errors
@@ -113,7 +117,7 @@ Conventions: IDs are the canonical `cuid` IDs, without prefixes. Money is intege
 | `Product`, `ProductVariant`     | Writes products that sellers list (see open decision 2); activates a `draft` product on first approval. |
 | `Offer`, `OfferItem`            | Writes. Listings, moderation status, prices, active items.                                              |
 | `InventoryBalance`              | Writes `onHand` only (see open decision 4). Reads `held`.                                               |
-| `OfferImage`                    | Writes. Storage key and metadata; bytes are in the image store.                                         |
+| `OfferImage`                    | Writes. Storage key and metadata, plus the URL for UploadThing photos.                                  |
 | `Category`                      | Reads. Choosing a listing category.                                                                     |
 | `OrderLine`, `Order`, `Payment` | Reads. A shop's sales.                                                                                  |
 | `User`                          | References through `SellerMember.userId` (Better Auth, Admin & Identity).                               |
@@ -125,6 +129,7 @@ Code layout follows the [feature guide](../../../docs/feature-guide.md):
 | `schemas/marketplace.schema.ts`                         | Zod validation of every input                                                     |
 | `types/marketplace.ts`                                  | Response shapes (client-safe)                                                     |
 | `server/services/rules.ts`                              | Pure business rules: visibility, review on edit, items, held stock, image keys    |
+| `server/actions/create-offer.ts`                        | Validates and creates a listing with its product photos                           |
 | `server/services/*.ts`                                  | Sellers, offers, images, sales                                                    |
 | `server/repositories/mappers.ts`, `image-store.ts`      | Canonical rows ↔ contract shapes; image byte storage                              |
 | `server/access.ts`                                      | Session → actor and interim permissions                                           |
@@ -138,16 +143,16 @@ Code layout follows the [feature guide](../../../docs/feature-guide.md):
 
 Each is in one place, so it can be swapped without touching callers.
 
-| Topic         | Today                                                                                                           | Replace when                                                    |
-| ------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Session       | `server/access.ts` calls `@/server/auth` directly                                                               | Admin & Identity exports `readShopActor`                        |
-| Moderators    | E-mails in `MARKETPLACE_MODERATOR_EMAILS` (`permissionsFor`)                                                    | Admin & Identity exports `checkShopPermission` and grants roles |
-| Login UI      | A sign-in and sign-up card on `/seller` using Admin & Identity's `authClient` (`components/seller-sign-in.tsx`) | The shared `/login` page exists                                 |
-| Image storage | Local disk (`server/repositories/image-store.ts`, `MARKETPLACE_IMAGE_DIR`)                                      | The class picks object storage                                  |
+| Topic                | Today                                                                                                           | Replace when                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Session              | `server/access.ts` calls `@/server/auth` directly                                                               | Admin & Identity exports `readShopActor`                        |
+| Moderators           | E-mails in `MARKETPLACE_MODERATOR_EMAILS` (`permissionsFor`)                                                    | Admin & Identity exports `checkShopPermission` and grants roles |
+| Login UI             | A sign-in and sign-up card on `/seller` using Admin & Identity's `authClient` (`components/seller-sign-in.tsx`) | The shared `/login` page exists                                 |
+| Legacy image storage | Local disk (`server/repositories/image-store.ts`, `MARKETPLACE_IMAGE_DIR`)                                      | The class picks object storage                                  |
 
 ### Open decisions
 
-1. **Commission and payouts.** The schema has no commission rate, payout, or Accounting acknowledgement per order line. The earlier draft stored `invoiceStatus` and `invoiceId` on its own sale table. If Accounting needs a seller-side record, attach it to `OrderLine` through an agreed relation.
+1. **Commission and payouts.** Decided with Accounting (PR #35): the rate lives on `Seller.commissionBasisPoints` and Accounting calculates the commission and invoices. Still open: who changes a seller's rate (no operation exists yet), where the rate is snapshotted on the order line at purchase (Checkout), and the payout and Accounting acknowledgement records. The schema has no payout or acknowledgement record per order line. The earlier draft stored `invoiceStatus` and `invoiceId` on its own sale table. If Accounting needs a seller-side record, attach it to `OrderLine` through an agreed relation.
 2. **Who creates products.** Marketplace creates a `draft` `Product` for each new listing and activates it on approval. Catalog editing belongs provisionally to Admin & Identity. Agree whether sellers may create products and how a seller offers an existing product. There is no operation for that yet.
 3. **Categories.** There is no category writer or seed. Listing needs at least one category.
 4. **Stock authority.** Inventory ownership is unassigned. Marketplace writes only `onHand` for its sellers' items and never `held`.

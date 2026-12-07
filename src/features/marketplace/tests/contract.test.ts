@@ -50,11 +50,27 @@ describe("Marketplace OpenAPI contract", () => {
     const documented = new Set([...Object.keys(document.paths), ...META]);
     const routes = globSync(`${ROUTES}/**/route.ts`).map((file) =>
       file
-        .slice(ROUTES.length)
+          .replaceAll("\\", "/")
+          .slice(ROUTES.length)
         .replace(/\/route\.ts$/, "")
         .replace(/\[(\w+)\]/g, "{$1}"),
     );
     expect(routes.filter((route) => !documented.has(route))).toEqual([]);
+  });
+
+  it("SellerAccount has a required commissionBasisPoints from 0 to 10000", () => {
+    type Part = { required: string[]; properties: Record<string, unknown> };
+    const schemas = document.components.schemas as unknown as Record<
+      string,
+      { allOf: [unknown, Part] }
+    >;
+    const account = schemas.SellerAccount.allOf[1];
+    expect(account.required).toContain("commissionBasisPoints");
+    expect(account.properties.commissionBasisPoints).toMatchObject({
+      type: "integer",
+      minimum: 0,
+      maximum: 10000,
+    });
   });
 
   it("uses unique operation IDs", () => {
