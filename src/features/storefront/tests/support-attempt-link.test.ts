@@ -34,7 +34,7 @@ describe("simulateFailedAttemptHandler", () => {
     expect(response.status).toBe(401);
   });
 
-  it("returns attemptId and supportUrl for authenticated customers", async () => {
+  it("returns attemptId, optional productId, and supportUrl for authenticated customers", async () => {
     readShopActor.mockResolvedValue({
       kind: "authenticated",
       actor: { userId: "user-1", emailVerified: true },
@@ -42,15 +42,16 @@ describe("simulateFailedAttemptHandler", () => {
 
     const response = await simulateFailedAttemptHandler(
       new Request(
-        "http://localhost:3000/api/v1/storefront/orders/failed-attempt",
+        "http://localhost:3000/api/v1/storefront/orders/failed-attempt?productId=prod-1",
       ),
     );
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      data: { attemptId: string; supportUrl: string };
+      data: { attemptId: string; productId?: string; supportUrl: string };
     };
     expect(body.data.attemptId).toMatch(/^attempt-[0-9a-f]{8}$/);
+    expect(body.data.productId).toBe("prod-1");
     expect(body.data.supportUrl).toBe(
       `/account/support?reportType=failed_purchase&attemptId=${body.data.attemptId}`,
     );
