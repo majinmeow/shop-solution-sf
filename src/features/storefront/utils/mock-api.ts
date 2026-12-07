@@ -234,7 +234,9 @@ export async function fetchShippingMethods(
     label: option.name,
     description: option.description,
     price: roundMoney(option.price.amountMinor / 100),
-    estimatedDelivery: formatEstimatedDeliveryDays(option.estimatedDeliveryDays),
+    estimatedDelivery: formatEstimatedDeliveryDays(
+      option.estimatedDeliveryDays,
+    ),
   }));
 }
 
