@@ -10,12 +10,7 @@ import { ROUTES } from "../../utils/routes";
 
 export interface WorkspaceLinkItem {
   id:
-    | "invoices"
-    | "promotions"
-    | "customers"
-    | "shipments"
-    | "staff"
-    | "seller";
+    "invoices" | "promotions" | "customers" | "shipments" | "staff" | "seller";
   href: string;
   label: string;
 }
