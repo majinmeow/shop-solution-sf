@@ -32,7 +32,7 @@ import {
   selectPrimaryPayment,
   summarizeDiscounts,
 } from "../utils/order-display";
-import { ROUTES } from "../utils/routes";
+import { ROUTES, supportWithAttempt } from "../utils/routes";
 import { OrderShipmentStatus } from "./order-shipment-status";
 import { OrderStatusBadge } from "./order-status-badge";
 import { OrderThumbnail } from "./order-thumbnail";
@@ -87,10 +87,12 @@ function InvoicePanel({
 }
 
 function PaymentRecord({
+  orderId,
   payment,
   attempt,
   money,
 }: {
+  orderId: string;
   payment: CustomerOrderPayment;
   /** Attempt number when the order has several, else null. */
   attempt: number | null;
@@ -159,6 +161,16 @@ function PaymentRecord({
           </div>
         ) : null}
       </dl>
+      {payment.status === "FAILED" ? (
+        <p className="storefront-orders__panel-note">
+          <Link
+            href={supportWithAttempt(`${orderId}-attempt-${attempt ?? 1}`)}
+            className="storefront-orders__link"
+          >
+            Contact support about this failed payment
+          </Link>
+        </p>
+      ) : null}
     </article>
   );
 }
@@ -396,6 +408,7 @@ export function CustomerOrderDetail({
               {order.payments.map((payment, index) => (
                 <li key={`${payment.createdAt}-${index}`}>
                   <PaymentRecord
+                    orderId={order.id}
                     payment={payment}
                     attempt={
                       order.payments.length > 1
