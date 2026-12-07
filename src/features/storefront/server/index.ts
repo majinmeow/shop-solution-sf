@@ -3,6 +3,7 @@ import "server-only";
 export { redirectIfAuthenticated } from "./actions/auth-redirect";
 export { getCartHandler, syncCartHandler } from "./actions/cart-api";
 export { placeOrderHandler } from "./actions/order-api";
+export { simulateFailedAttemptHandler } from "./actions/simulate-failed-attempt";
 export { getWorkspacesHandler } from "./actions/workspaces-api";
 export { getCatalogProduct } from "./actions/get-catalog-product";
 export {
