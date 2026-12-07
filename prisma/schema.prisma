@@ -293,23 +293,23 @@ model ProductVariant {
 }
 
 model Seller {
-  id           String         @id @default(cuid())
-  displayName  String
-  legalName    String
-  contactEmail String
-  street       String
-  postalCode   String
-  city         String
-  country      String         @db.Char(2)
-  status       SellerStatus   @default(PENDING)
-  statusReason String?
+  id                    String         @id @default(cuid())
+  displayName           String
+  legalName             String
+  contactEmail          String
+  street                String
+  postalCode            String
+  city                  String
+  country               String         @db.Char(2)
+  status                SellerStatus   @default(PENDING)
+  statusReason          String?
   // Commission rate in basis points (1200 = 12 %). Checkout sends it with the
   // order line; Accounting calculates the commission. Range 0..10000 (DB check).
-  commissionBasisPoints Int         @default(1000)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  members      SellerMember[]
-  offers       Offer[]
+  commissionBasisPoints Int            @default(1000)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  members               SellerMember[]
+  offers                Offer[]
 
   @@index([status])
   @@map("seller")

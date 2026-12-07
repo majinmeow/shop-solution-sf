@@ -78,6 +78,14 @@ export interface CartLineSnapshot {
   /** Unit price in EUR at the time it was added, VAT included */
   price: number;
   image: string | null;
+  /**
+   * Set when the cart or checkout page refreshes the line from Marketplace
+   * (`getCartCatalogItems`): the variant label, units customers can still buy
+   * (0 when sold out), and false when the item is no longer offered.
+   */
+  variantLabel?: string | null;
+  available?: number;
+  offered?: boolean;
 }
 
 /** One stored cart row: a product × variation with a quantity. */

@@ -64,11 +64,11 @@ export default function StickyAddToCart({
           <div className="pdp-sticky__thumb">
             <Image
               src={product.images[0]}
+              unoptimized={isUnoptimizedImage(product.images[0])}
               alt=""
               fill
               sizes="48px"
               style={{ objectFit: "cover" }}
-              unoptimized={isUnoptimizedImage(product.images[0])}
             />
           </div>
         )}

@@ -108,7 +108,8 @@ describe("submitCheckoutOrder", () => {
     answer(401, { error: { code: "UNAUTHENTICATED" } });
     const error = await submitCheckoutOrder(CHECKOUT, true).catch((e) => e);
     expect(error).toBeInstanceOf(OrderError);
-    expect(error.kind).toBe("failed");
+    // Shown as "please sign in again and retry".
+    expect(error.kind).toBe("sign_in");
   });
 
   it("reports a server failure as unavailable", async () => {

@@ -50,7 +50,7 @@ describe("Marketplace OpenAPI contract", () => {
     const documented = new Set([...Object.keys(document.paths), ...META]);
     const routes = globSync(`${ROUTES}/**/route.ts`).map((file) =>
       file
-        .replaceAll("\\", "/")
+        .replaceAll("\\", "/") // Windows
         .slice(ROUTES.length)
         .replace(/\/route\.ts$/, "")
         .replace(/\[(\w+)\]/g, "{$1}"),

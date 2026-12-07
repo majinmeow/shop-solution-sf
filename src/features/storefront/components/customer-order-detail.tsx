@@ -221,10 +221,6 @@ export function CustomerOrderDetail({
         </div>
       </header>
 
-      <p className="storefront-orders__notice">
-        This is a sandbox shop: no real payment is taken and nothing is shipped.
-      </p>
-
       <div className="storefront-orders__detail-grid">
         <Card
           role="region"

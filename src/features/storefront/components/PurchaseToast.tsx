@@ -85,11 +85,11 @@ export default function PurchaseToast({
               <div className="pdp-toast__thumb">
                 <Image
                   src={toast.product.images[0]}
+                  unoptimized={isUnoptimizedImage(toast.product.images[0])}
                   alt=""
                   fill
                   sizes="56px"
                   style={{ objectFit: "cover" }}
-                  unoptimized={isUnoptimizedImage(toast.product.images[0])}
                 />
               </div>
             )}

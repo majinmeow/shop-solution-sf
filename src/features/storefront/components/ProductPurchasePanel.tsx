@@ -98,7 +98,11 @@ export default function ProductPurchasePanel({
     Boolean(product.catalog) &&
     !needsOption &&
     (!catalogItem || catalogItem.available <= 0);
-  const canAdd = product.inStock && !needsOption && !itemUnavailable;
+  // Built-in demo products (no Marketplace offer) can't be ordered: the order
+  // API saves only Marketplace items.
+  const isSample = !product.catalog && !product.offerItemId;
+  const canAdd =
+    !isSample && product.inStock && !needsOption && !itemUnavailable;
   const maxQuantity = catalogItem
     ? Math.max(1, Math.min(MAX_QUANTITY, catalogItem.available))
     : MAX_QUANTITY;
@@ -283,13 +287,15 @@ export default function ProductPurchasePanel({
           className="btn btn-primary flex-1"
           style={{ minHeight: "48px" }}
         >
-          {!product.inStock || (itemUnavailable && catalogItem)
-            ? "Out of stock"
-            : itemUnavailable
-              ? "Not available"
-              : justAdded
-                ? "✓ Added"
-                : "Add to cart"}
+          {isSample
+            ? "Not available to order"
+            : !product.inStock || (itemUnavailable && catalogItem)
+              ? "Out of stock"
+              : itemUnavailable
+                ? "Not available"
+                : justAdded
+                  ? "✓ Added"
+                  : "Add to cart"}
         </button>
         <button
           type="button"
@@ -361,7 +367,17 @@ export default function ProductPurchasePanel({
         </p>
       )}
 
-      {product.inStock && !itemUnavailable && (
+      {isSample && (
+        <p
+          className="text-sm -mt-2"
+          role="status"
+          style={{ color: "var(--color-text-muted)" }}
+        >
+          This is a sample product and isn&apos;t sold in the shop.
+        </p>
+      )}
+
+      {product.inStock && !itemUnavailable && !isSample && (
         <StickyAddToCart
           product={shownProduct}
           visible={stickyVisible}
