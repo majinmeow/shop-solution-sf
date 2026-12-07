@@ -59,7 +59,7 @@ export function loginWithReturn(next: string): string {
 
 /** Support form URL pre-filled with a failed purchase attempt ID. */
 export function supportWithAttempt(attemptId: string): string {
-  return `${ROUTES.messages}?attemptId=${encodeURIComponent(attemptId)}`;
+  return `${ROUTES.messages}?reportType=failed_purchase&attemptId=${encodeURIComponent(attemptId)}`;
 }
 
 /** Routes that require an authenticated session. */
